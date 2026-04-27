@@ -38,6 +38,11 @@ export function useBoard() {
       case 'repoInfoLoaded':
         // Handled by App if needed
         break;
+      case 'issueExecuted':
+        if (!message.success) {
+          setState((s) => ({ ...s, error: message.message ?? `Failed to execute issue via ${message.mode}` }));
+        }
+        break;
       case 'error':
         setState((s) => ({ ...s, error: message.message, loading: false }));
         break;
@@ -52,6 +57,12 @@ export function useBoard() {
     initialized.current = true;
     // Defer to avoid calling during render
     setTimeout(() => postMessage({ type: 'getIssues' }), 0);
+    // Auto-retry if no response within 10 seconds
+    setTimeout(() => {
+      if (stateRef.current.loading && stateRef.current.columns.length === 0) {
+        postMessage({ type: 'refreshBoard' });
+      }
+    }, 10_000);
   }
 
   const moveIssue = useCallback((issueNumber: number, fromColumn: string, toColumn: string) => {
@@ -102,6 +113,10 @@ export function useBoard() {
     postMessage({ type: 'openIssue', issueNumber });
   }, [postMessage]);
 
+  const executeIssue = useCallback((issueNumber: number, title: string, body: string, mode: 'copilot-chat' | 'github-cli' | 'github-cloud') => {
+    postMessage({ type: 'executeIssue', issueNumber, issueTitle: title, issueBody: body, mode });
+  }, [postMessage]);
+
   return {
     ...state,
     moveIssue,
@@ -110,6 +125,7 @@ export function useBoard() {
     setFilters,
     selectIssue,
     openIssueExternal,
+    executeIssue,
     postMessage,
   };
 }

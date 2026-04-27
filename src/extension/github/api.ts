@@ -95,10 +95,20 @@ async function withRetry<T>(
 export class GitHubApiClient {
   private octokit: Octokit | null = null;
   private cache = new ApiCache(60_000);
+  private outputChannel: vscode.OutputChannel;
+
+  constructor() {
+    this.outputChannel = vscode.window.createOutputChannel('GitHub Kanban');
+  }
+
+  private log(msg: string): void {
+    this.outputChannel.appendLine(`[${new Date().toISOString()}] ${msg}`);
+  }
 
   async getOctokit(): Promise<Octokit> {
     if (!this.octokit) {
       const token = await getGitHubToken();
+      this.log(`Authenticated with GitHub (token length: ${token.length})`);
       this.octokit = new Octokit({ auth: token });
     }
     return this.octokit;
@@ -109,34 +119,72 @@ export class GitHubApiClient {
     this.octokit = null;
     clearTokenCache();
     this.cache.invalidate();
+    this.log('Client reset — will re-authenticate on next call');
   }
 
   /** Fetch all open issues for a repository (paginated) */
   async getIssues(owner: string, repo: string, state: 'open' | 'closed' | 'all' = 'open'): Promise<GitHubIssue[]> {
     const cacheKey = `issues:${owner}/${repo}:${state}`;
     const cached = this.cache.get<GitHubIssue[]>(cacheKey);
-    if (cached) return cached;
-
-    const octokit = await this.getOctokit();
-    const issues: GitHubIssue[] = [];
-
-    const result = await withRetry(() =>
-      octokit.paginate(octokit.issues.listForRepo, {
-        owner,
-        repo,
-        state,
-        per_page: 100,
-      })
-    );
-
-    for (const item of result as GitHubApiIssue[]) {
-      // Filter out pull requests (GitHub API returns PRs as issues)
-      if (item.html_url.includes('/pull/')) continue;
-      issues.push(mapApiIssue(item));
+    if (cached) {
+      this.log(`Cache hit for ${cacheKey} (${cached.length} issues)`);
+      return cached;
     }
 
-    this.cache.set(cacheKey, issues);
-    return issues;
+    this.log(`Fetching issues for ${owner}/${repo} (state: ${state})...`);
+
+    try {
+      const octokit = await this.getOctokit();
+      const issues: GitHubIssue[] = [];
+
+      const result = await withRetry(() =>
+        octokit.paginate(octokit.issues.listForRepo, {
+          owner,
+          repo,
+          state,
+          per_page: 100,
+        })
+      );
+
+      this.log(`API returned ${(result as unknown[]).length} items`);
+
+      for (const item of result as GitHubApiIssue[]) {
+        // Filter out pull requests (GitHub API returns PRs as issues)
+        if (item.html_url?.includes('/pull/')) continue;
+        issues.push(mapApiIssue(item));
+      }
+
+      this.log(`Resolved ${issues.length} issues (PRs filtered out)`);
+      this.cache.set(cacheKey, issues);
+      return issues;
+    } catch (err: unknown) {
+      const status = (err as { status?: number }).status;
+      this.log(`Error fetching issues: status=${status}, message=${err instanceof Error ? err.message : String(err)}`);
+
+      // On 401 Unauthorized, reset client and retry once
+      if (status === 401) {
+        this.log('Got 401 — resetting client and retrying...');
+        this.resetClient();
+        const octokit = await this.getOctokit();
+        const result = await octokit.paginate(octokit.issues.listForRepo, {
+          owner,
+          repo,
+          state,
+          per_page: 100,
+        });
+
+        const issues: GitHubIssue[] = [];
+        for (const item of result as GitHubApiIssue[]) {
+          if (item.html_url?.includes('/pull/')) continue;
+          issues.push(mapApiIssue(item));
+        }
+        this.log(`Retry succeeded: ${issues.length} issues`);
+        this.cache.set(cacheKey, issues);
+        return issues;
+      }
+
+      throw err;
+    }
   }
 
   /** Fetch a single issue */
@@ -259,6 +307,14 @@ export class GitHubApiClient {
       }
       throw err;
     }
+  }
+
+  /** Create a comment on an issue */
+  async createComment(owner: string, repo: string, issueNumber: number, body: string): Promise<void> {
+    const octokit = await this.getOctokit();
+    await withRetry(() =>
+      octokit.issues.createComment({ owner, repo, issue_number: issueNumber, body })
+    );
   }
 
   /** Invalidate all caches (used on refresh) */

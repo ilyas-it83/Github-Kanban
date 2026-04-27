@@ -23,4 +23,24 @@
   --error-fg: var(--vscode-errorForeground, #f44747);
   --success-fg: var(--vscode-testing-iconPassed, #73c991);
   --drop-highlight: var(--vscode-list-dropBackground, rgba(82, 139, 255, 0.15));
+  --surface-shadow-1: rgba(0, 0, 0, 0.12);
+  --surface-shadow-2: rgba(0, 0, 0, 0.22);
+  --overlay-backdrop: rgba(0, 0, 0, 0.5);
+  --label-text-dark: #111111;
+  --label-text-light: #ffffff;
+}
+
+/* Tune elevation and overlays for each VS Code theme family. */
+body.vscode-light,
+body.vscode-high-contrast-light {
+  --surface-shadow-1: rgba(0, 0, 0, 0.12);
+  --surface-shadow-2: rgba(0, 0, 0, 0.22);
+  --overlay-backdrop: rgba(0, 0, 0, 0.42);
+}
+
+body.vscode-dark,
+body.vscode-high-contrast {
+  --surface-shadow-1: rgba(0, 0, 0, 0.28);
+  --surface-shadow-2: rgba(0, 0, 0, 0.45);
+  --overlay-backdrop: rgba(0, 0, 0, 0.62);
 }

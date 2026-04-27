@@ -4037,18 +4037,19 @@ __export(extension_exports, {
   deactivate: () => deactivate
 });
 module.exports = __toCommonJS(extension_exports);
-var vscode5 = __toESM(require("vscode"));
+var vscode6 = __toESM(require("vscode"));
 
 // src/extension/kanbanViewProvider.ts
-var vscode4 = __toESM(require("vscode"));
+var vscode5 = __toESM(require("vscode"));
 
 // src/extension/state/store.ts
-var vscode2 = __toESM(require("vscode"));
+var vscode3 = __toESM(require("vscode"));
 var fs = __toESM(require("fs"));
 var path = __toESM(require("path"));
 
 // src/extension/github/api.ts
 var import_rest = __toESM(require_dist_node12());
+var vscode2 = __toESM(require("vscode"));
 
 // src/extension/github/auth.ts
 var vscode = __toESM(require("vscode"));
@@ -4180,10 +4181,15 @@ var GitHubApiClient = class {
   constructor() {
     this.octokit = null;
     this.cache = new ApiCache(6e4);
+    this.outputChannel = vscode2.window.createOutputChannel("GitHub Kanban");
+  }
+  log(msg) {
+    this.outputChannel.appendLine(`[${(/* @__PURE__ */ new Date()).toISOString()}] ${msg}`);
   }
   async getOctokit() {
     if (!this.octokit) {
       const token = await getGitHubToken();
+      this.log(`Authenticated with GitHub (token length: ${token.length})`);
       this.octokit = new import_rest.Octokit({ auth: token });
     }
     return this.octokit;
@@ -4193,30 +4199,62 @@ var GitHubApiClient = class {
     this.octokit = null;
     clearTokenCache();
     this.cache.invalidate();
+    this.log("Client reset \u2014 will re-authenticate on next call");
   }
   /** Fetch all open issues for a repository (paginated) */
   async getIssues(owner, repo, state = "open") {
     const cacheKey = `issues:${owner}/${repo}:${state}`;
     const cached = this.cache.get(cacheKey);
-    if (cached)
+    if (cached) {
+      this.log(`Cache hit for ${cacheKey} (${cached.length} issues)`);
       return cached;
-    const octokit = await this.getOctokit();
-    const issues = [];
-    const result = await withRetry(
-      () => octokit.paginate(octokit.issues.listForRepo, {
-        owner,
-        repo,
-        state,
-        per_page: 100
-      })
-    );
-    for (const item of result) {
-      if (item.html_url.includes("/pull/"))
-        continue;
-      issues.push(mapApiIssue(item));
     }
-    this.cache.set(cacheKey, issues);
-    return issues;
+    this.log(`Fetching issues for ${owner}/${repo} (state: ${state})...`);
+    try {
+      const octokit = await this.getOctokit();
+      const issues = [];
+      const result = await withRetry(
+        () => octokit.paginate(octokit.issues.listForRepo, {
+          owner,
+          repo,
+          state,
+          per_page: 100
+        })
+      );
+      this.log(`API returned ${result.length} items`);
+      for (const item of result) {
+        if (item.html_url?.includes("/pull/"))
+          continue;
+        issues.push(mapApiIssue(item));
+      }
+      this.log(`Resolved ${issues.length} issues (PRs filtered out)`);
+      this.cache.set(cacheKey, issues);
+      return issues;
+    } catch (err) {
+      const status = err.status;
+      this.log(`Error fetching issues: status=${status}, message=${err instanceof Error ? err.message : String(err)}`);
+      if (status === 401) {
+        this.log("Got 401 \u2014 resetting client and retrying...");
+        this.resetClient();
+        const octokit = await this.getOctokit();
+        const result = await octokit.paginate(octokit.issues.listForRepo, {
+          owner,
+          repo,
+          state,
+          per_page: 100
+        });
+        const issues = [];
+        for (const item of result) {
+          if (item.html_url?.includes("/pull/"))
+            continue;
+          issues.push(mapApiIssue(item));
+        }
+        this.log(`Retry succeeded: ${issues.length} issues`);
+        this.cache.set(cacheKey, issues);
+        return issues;
+      }
+      throw err;
+    }
   }
   /** Fetch a single issue */
   async getIssue(owner, repo, issueNumber) {
@@ -4330,6 +4368,13 @@ var GitHubApiClient = class {
       throw err;
     }
   }
+  /** Create a comment on an issue */
+  async createComment(owner, repo, issueNumber, body) {
+    const octokit = await this.getOctokit();
+    await withRetry(
+      () => octokit.issues.createComment({ owner, repo, issue_number: issueNumber, body })
+    );
+  }
   /** Invalidate all caches (used on refresh) */
   invalidateCache() {
     this.cache.invalidate();
@@ -4390,7 +4435,7 @@ var StateStore = class _StateStore {
   /** Move an issue between columns by changing its GitHub labels */
   async moveIssue(issueNumber, fromColumn, toColumn) {
     this.ensureRepoConfigured();
-    const config = vscode2.workspace.getConfiguration("github-kanban");
+    const config = vscode3.workspace.getConfiguration("github-kanban");
     const labelMapping = config.get("labelMapping", {});
     const sourceLabel = Object.entries(labelMapping).find(([_, col]) => col === fromColumn)?.[0];
     const targetLabel = Object.entries(labelMapping).find(([_, col]) => col === toColumn)?.[0];
@@ -4427,7 +4472,7 @@ var StateStore = class _StateStore {
   }
   /** Organize issues into columns based on label mapping config */
   organizeIssues(issues) {
-    const config = vscode2.workspace.getConfiguration("github-kanban");
+    const config = vscode3.workspace.getConfiguration("github-kanban");
     const columnNames = config.get("defaultColumns", ["Todo", "In Progress", "In Review", "Done"]);
     const labelMapping = config.get("labelMapping", {});
     const columns = columnNames.map((title) => ({
@@ -4476,7 +4521,7 @@ var StateStore = class _StateStore {
   }
   /** Resolve owner/repo from settings, falling back to git remote auto-detection */
   resolveRepo() {
-    const config = vscode2.workspace.getConfiguration("github-kanban");
+    const config = vscode3.workspace.getConfiguration("github-kanban");
     const repoSetting = config.get("repository", "");
     if (repoSetting.includes("/")) {
       const [owner, repo] = repoSetting.split("/");
@@ -4493,7 +4538,7 @@ var StateStore = class _StateStore {
   /** Try to extract owner/repo from the workspace's git remote URL */
   detectRepoFromGit() {
     try {
-      const folders = vscode2.workspace.workspaceFolders;
+      const folders = vscode3.workspace.workspaceFolders;
       if (!folders || folders.length === 0) {
         return null;
       }
@@ -4547,7 +4592,7 @@ var StateStore = class _StateStore {
     if (addLabel) {
       movedIssue.labels.push({ id: 0, name: addLabel, color: "000000" });
     }
-    const config = vscode2.workspace.getConfiguration("github-kanban");
+    const config = vscode3.workspace.getConfiguration("github-kanban");
     const labelMapping = config.get("labelMapping", {});
     if (addLabel && labelMapping[addLabel]) {
       const targetCol = this.state.columns.find((c) => c.title === labelMapping[addLabel]);
@@ -4563,7 +4608,7 @@ var StateStore = class _StateStore {
 };
 
 // src/extension/messages/protocol.ts
-var vscode3 = __toESM(require("vscode"));
+var vscode4 = __toESM(require("vscode"));
 function createMessageHandler(store) {
   const handlers = {
     async getIssues() {
@@ -4610,15 +4655,65 @@ function createMessageHandler(store) {
     },
     async openIssue(message) {
       const url = `https://github.com/${store.owner}/${store.repo}/issues/${message.issueNumber}`;
-      await vscode3.env.openExternal(vscode3.Uri.parse(url));
+      await vscode4.env.openExternal(vscode4.Uri.parse(url));
       return void 0;
     },
     async openSettings() {
-      await vscode3.commands.executeCommand(
+      await vscode4.commands.executeCommand(
         "workbench.action.openSettings",
         "github-kanban.repository"
       );
       return void 0;
+    },
+    async executeIssue(message) {
+      const { issueNumber, issueTitle, issueBody, mode } = message;
+      switch (mode) {
+        case "copilot-chat": {
+          const query = `Work on GitHub issue #${issueNumber}: ${issueTitle}
+
+${issueBody}`;
+          try {
+            await vscode4.commands.executeCommand("workbench.action.chat.open", { query });
+          } catch {
+            await vscode4.commands.executeCommand("workbench.panel.chat.view.copilot.focus");
+          }
+          return {
+            type: "issueExecuted",
+            issueNumber,
+            mode,
+            success: true,
+            message: `Opened issue #${issueNumber} in Copilot Chat`
+          };
+        }
+        case "github-cli": {
+          const terminal = vscode4.window.createTerminal({ name: `GitHub Issue #${issueNumber}` });
+          terminal.sendText(`gh issue develop ${issueNumber} --checkout`);
+          terminal.show();
+          return {
+            type: "issueExecuted",
+            issueNumber,
+            mode,
+            success: true,
+            message: `Running gh issue develop for #${issueNumber}`
+          };
+        }
+        case "github-cloud": {
+          await store.client.assignIssue(store.owner, store.repo, issueNumber, ["copilot"]);
+          await store.client.createComment(
+            store.owner,
+            store.repo,
+            issueNumber,
+            "\u{1F916} This issue has been assigned to **@copilot** for autonomous cloud-based development via GitHub Kanban Board."
+          );
+          return {
+            type: "issueExecuted",
+            issueNumber,
+            mode,
+            success: true,
+            message: `Issue #${issueNumber} assigned to @copilot for autonomous development`
+          };
+        }
+      }
     }
   };
   return async (message) => {
@@ -4629,7 +4724,16 @@ function createMessageHandler(store) {
     try {
       return await handler(message);
     } catch (err) {
-      const errorMessage = err instanceof Error ? err.message : "An unexpected error occurred";
+      const status = err.status;
+      let errorMessage = err instanceof Error ? err.message : "An unexpected error occurred";
+      if (status === 401) {
+        errorMessage = 'GitHub authentication expired. Please re-authenticate (Cmd+Shift+P \u2192 "GitHub: Sign Out" then reopen board).';
+      } else if (status === 404) {
+        errorMessage = `Repository not found. Check your github-kanban.repository setting.`;
+      } else if (status === 403) {
+        errorMessage = "GitHub API rate limit exceeded. Please wait a moment and refresh.";
+      }
+      console.error(`[GitHub Kanban] Error handling ${message.type}:`, err);
       return { type: "error", message: errorMessage };
     }
   };
@@ -4642,29 +4746,40 @@ var KanbanViewProvider = class {
     this.store = new StateStore(apiClient);
     this.handleMessage = createMessageHandler(this.store);
   }
-  static {
-    this.viewType = "github-kanban.boardView";
-  }
   get stateStore() {
     return this.store;
   }
-  resolveWebviewView(webviewView, _context, _token) {
-    this.view = webviewView;
-    webviewView.webview.options = {
-      enableScripts: true,
-      localResourceRoots: [this.extensionUri]
-    };
-    webviewView.webview.html = this.getHtmlForWebview(webviewView.webview);
-    webviewView.webview.onDidReceiveMessage(async (message) => {
+  /** Open or reveal the Kanban board in the main editor area */
+  openBoard() {
+    if (this.panel) {
+      this.panel.reveal(vscode5.ViewColumn.One);
+      return;
+    }
+    this.panel = vscode5.window.createWebviewPanel(
+      "github-kanban.board",
+      "GitHub Kanban",
+      vscode5.ViewColumn.One,
+      {
+        enableScripts: true,
+        retainContextWhenHidden: true,
+        localResourceRoots: [this.extensionUri]
+      }
+    );
+    this.panel.iconPath = vscode5.Uri.joinPath(this.extensionUri, "resources", "kanban.svg");
+    this.panel.webview.html = this.getHtmlForWebview(this.panel.webview);
+    this.panel.webview.onDidReceiveMessage(async (message) => {
       const response = await this.handleMessage(message);
       if (response) {
         this.postMessage(response);
       }
     });
+    this.panel.onDidDispose(() => {
+      this.panel = void 0;
+    });
   }
   /** Send a message to the webview */
   postMessage(message) {
-    this.view?.webview.postMessage(message);
+    this.panel?.webview.postMessage(message);
   }
   /** Trigger a board refresh from the extension side */
   async refresh() {
@@ -4678,7 +4793,10 @@ var KanbanViewProvider = class {
   }
   getHtmlForWebview(webview) {
     const scriptUri = webview.asWebviewUri(
-      vscode4.Uri.joinPath(this.extensionUri, "dist", "webview.js")
+      vscode5.Uri.joinPath(this.extensionUri, "dist", "webview.js")
+    );
+    const styleUri = webview.asWebviewUri(
+      vscode5.Uri.joinPath(this.extensionUri, "dist", "webview.css")
     );
     const nonce = getNonce();
     return `<!DOCTYPE html>
@@ -4687,6 +4805,7 @@ var KanbanViewProvider = class {
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-${nonce}'; style-src ${webview.cspSource} 'unsafe-inline'; img-src ${webview.cspSource} https:;">
+  <link rel="stylesheet" href="${styleUri}">
   <title>GitHub Kanban</title>
 </head>
 <body>
@@ -4711,23 +4830,17 @@ function activate(context) {
   const provider = new KanbanViewProvider(context.extensionUri, apiClient);
   registerAuthListeners(context);
   context.subscriptions.push(
-    vscode5.window.registerWebviewViewProvider(
-      KanbanViewProvider.viewType,
-      provider
-    )
-  );
-  context.subscriptions.push(
-    vscode5.commands.registerCommand("github-kanban.openBoard", () => {
-      vscode5.commands.executeCommand("github-kanban.boardView.focus");
+    vscode6.commands.registerCommand("github-kanban.openBoard", () => {
+      provider.openBoard();
     })
   );
   context.subscriptions.push(
-    vscode5.commands.registerCommand("github-kanban.refresh", async () => {
+    vscode6.commands.registerCommand("github-kanban.refresh", async () => {
       await provider.refresh();
     })
   );
   context.subscriptions.push(
-    vscode5.workspace.onDidChangeConfiguration((e) => {
+    vscode6.workspace.onDidChangeConfiguration((e) => {
       if (e.affectsConfiguration("github-kanban")) {
         provider.refreshConfig();
         if (e.affectsConfiguration("github-kanban.repository")) {
@@ -4737,6 +4850,7 @@ function activate(context) {
       }
     })
   );
+  provider.openBoard();
 }
 function deactivate() {
 }

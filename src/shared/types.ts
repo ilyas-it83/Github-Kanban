@@ -55,6 +55,8 @@ export interface FilterCriteria {
 //   Extension → Webview (responses/events)
 
 // Webview → Extension (requests)
+export type IssueExecutionMode = 'copilot-chat' | 'github-cli' | 'github-cloud';
+
 export type WebviewToExtensionMessage =
   | { type: 'getIssues' }
   | { type: 'moveIssue'; issueNumber: number; fromColumn: string; toColumn: string }
@@ -63,7 +65,8 @@ export type WebviewToExtensionMessage =
   | { type: 'refreshBoard' }
   | { type: 'getRepoInfo' }
   | { type: 'openIssue'; issueNumber: number }
-  | { type: 'openSettings' };
+  | { type: 'openSettings' }
+  | { type: 'executeIssue'; issueNumber: number; issueTitle: string; issueBody: string; mode: 'copilot-chat' | 'github-cli' | 'github-cloud' };
 
 // Extension → Webview (responses/events)
 export type ExtensionToWebviewMessage =
@@ -73,4 +76,5 @@ export type ExtensionToWebviewMessage =
   | { type: 'issuesFiltered'; columns: BoardColumn[] }
   | { type: 'boardRefreshed'; columns: BoardColumn[] }
   | { type: 'repoInfoLoaded'; info: RepoInfo }
-  | { type: 'error'; message: string };
+  | { type: 'error'; message: string }
+  | { type: 'issueExecuted'; issueNumber: number; mode: string; success: boolean; message?: string };

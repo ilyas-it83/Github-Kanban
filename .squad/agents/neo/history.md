@@ -32,3 +32,9 @@
 **Test Coverage Required:** Neo's GitHub API client must achieve 85%+ coverage per Tank's test strategy. All edge cases for retry/rate-limit/timeout must be exercised.
 
 **Next Phase:** Tank implements comprehensive API client tests. Future GitHub API calls must follow handler map pattern or cause compile error.
+
+### Issue Execution Modes (executeIssue)
+- The `HandlerMap` type enforces exhaustive handlers — adding a new message type to `WebviewToExtensionMessage` requires a corresponding handler in `protocol.ts` or TypeScript will error.
+- The `createComment` API method follows the same `withRetry` + Octokit pattern as other methods in `api.ts`.
+- The Copilot Chat command `workbench.action.chat.open` accepts a `{ query }` option to pre-fill text; fallback to `workbench.panel.chat.view.copilot.focus` for older VS Code.
+- `gh issue develop --checkout` is the preferred CLI command to create a linked branch and check it out.

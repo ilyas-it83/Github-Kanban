@@ -37,3 +37,11 @@
 - Theme variables fallback gracefully
 
 **Next Phase:** Tank implements integration tests validating component behavior. All new components must have tests before merging.
+
+### Execute Mode UI — CardDetail Popup (2025-01-27)
+- Replaced single "Assign to @copilot" button with 3 execution mode action cards (Copilot Chat, GitHub CLI, GitHub Cloud)
+- Added `executeIssue` message types to `types.ts` (coordinated with Neo who edits same file — both add as last union entries)
+- Added `onExecute` prop to CardDetail, `executeIssue` to useBoard hook, wired through Board
+- Styled execution buttons as full-width card-like rows in card.css with VS Code theme vars
+- Brief "Launching…" feedback state on click, auto-clears after 1.5s
+- Kept "Open in GitHub ↗" as a standalone bottom action

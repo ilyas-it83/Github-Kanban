@@ -7889,6 +7889,11 @@
           break;
         case "repoInfoLoaded":
           break;
+        case "issueExecuted":
+          if (!message.success) {
+            setState((s) => ({ ...s, error: message.message ?? `Failed to execute issue via ${message.mode}` }));
+          }
+          break;
         case "error":
           setState((s) => ({ ...s, error: message.message, loading: false }));
           break;
@@ -7899,6 +7904,11 @@
     if (!initialized.current) {
       initialized.current = true;
       setTimeout(() => postMessage({ type: "getIssues" }), 0);
+      setTimeout(() => {
+        if (stateRef.current.loading && stateRef.current.columns.length === 0) {
+          postMessage({ type: "refreshBoard" });
+        }
+      }, 1e4);
     }
     const moveIssue = (0, import_react2.useCallback)((issueNumber, fromColumn, toColumn) => {
       if (fromColumn === toColumn)
@@ -7937,6 +7947,9 @@
     const openIssueExternal = (0, import_react2.useCallback)((issueNumber) => {
       postMessage({ type: "openIssue", issueNumber });
     }, [postMessage]);
+    const executeIssue = (0, import_react2.useCallback)((issueNumber, title, body, mode) => {
+      postMessage({ type: "executeIssue", issueNumber, issueTitle: title, issueBody: body, mode });
+    }, [postMessage]);
     return {
       ...state,
       moveIssue,
@@ -7945,6 +7958,7 @@
       setFilters,
       selectIssue,
       openIssueExternal,
+      executeIssue,
       postMessage
     };
   }
@@ -7957,8 +7971,7 @@
     const dragCounterRef = (0, import_react3.useRef)(/* @__PURE__ */ new Map());
     const handleDragStart = (0, import_react3.useCallback)((e, issueNumber, sourceColumn) => {
       setDragContext({ issueNumber, sourceColumn });
-      e.dataTransfer.effectAllowed = "move";
-      e.dataTransfer.setData("text/plain", String(issueNumber));
+      e.dataTransfer.setData("application/x-kanban-issue", String(issueNumber));
       const target = e.currentTarget;
       target.classList.add("card-dragging");
     }, []);
@@ -8016,31 +8029,52 @@
 
   // src/webview/components/Card.tsx
   var import_react4 = __toESM(require_react());
-  function contrastColor(hex) {
+
+  // src/webview/utils/color.ts
+  function getReadableLabelTextColor(hex) {
+    if (!/^[0-9a-fA-F]{6}$/.test(hex)) {
+      return "var(--label-text-light)";
+    }
     const r = parseInt(hex.substring(0, 2), 16);
     const g = parseInt(hex.substring(2, 4), 16);
     const b = parseInt(hex.substring(4, 6), 16);
     const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-    return luminance > 0.5 ? "#000000" : "#ffffff";
+    return luminance > 0.5 ? "var(--label-text-dark)" : "var(--label-text-light)";
   }
+
+  // src/webview/components/Card.tsx
   function isCopilotAssigned(issue) {
     return issue.assignees.some((a) => a.login.toLowerCase() === "copilot");
   }
   var Card = ({ issue, columnTitle, onDragStart, onDragEnd, onOpen }) => {
     const hasCopilot = isCopilotAssigned(issue);
-    const bodyPreview = issue.body ? issue.body.replace(/[#*`>\-\[\]]/g, "").trim().substring(0, 120) : "";
+    const bodyPreview = issue.body ? issue.body.replace(/[[\]#*`>-]/g, "").trim().substring(0, 120) : "";
     const handleKeyDown = (e) => {
       if (e.key === "Enter" || e.key === " ") {
         e.preventDefault();
         onOpen(issue);
       }
     };
+    const issueContent = [
+      `GitHub Issue #${issue.number}: ${issue.title}`,
+      "",
+      issue.body || "(No description)",
+      "",
+      `Labels: ${issue.labels.map((l) => l.name).join(", ") || "None"}`,
+      `Assignees: ${issue.assignees.map((a) => `@${a.login}`).join(", ") || "None"}`,
+      `URL: ${issue.htmlUrl}`
+    ].join("\n");
+    const handleCardDragStart = (e) => {
+      e.dataTransfer.setData("text/plain", issueContent);
+      e.dataTransfer.effectAllowed = "copyMove";
+      onDragStart(e, issue.number, columnTitle);
+    };
     return /* @__PURE__ */ import_react4.default.createElement(
       "div",
       {
         className: "kanban-card",
         draggable: true,
-        onDragStart: (e) => onDragStart(e, issue.number, columnTitle),
+        onDragStart: handleCardDragStart,
         onDragEnd,
         onClick: () => onOpen(issue),
         onKeyDown: handleKeyDown,
@@ -8059,7 +8093,7 @@
           className: "card-label",
           style: {
             backgroundColor: `#${label.color}`,
-            color: contrastColor(label.color)
+            color: getReadableLabelTextColor(label.color)
           }
         },
         label.name
@@ -8117,15 +8151,19 @@
 
   // src/webview/components/CardDetail.tsx
   var import_react6 = __toESM(require_react());
-  function contrastColor2(hex) {
-    const r = parseInt(hex.substring(0, 2), 16);
-    const g = parseInt(hex.substring(2, 4), 16);
-    const b = parseInt(hex.substring(4, 6), 16);
-    const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-    return luminance > 0.5 ? "#000000" : "#ffffff";
-  }
-  var CardDetail = ({ issue, onClose, onAssign, onOpenExternal }) => {
+  var EXECUTION_MODES = [
+    { mode: "copilot-chat", icon: "\u{1F4AC}", title: "Copilot Chat", desc: "Open in Copilot Chat for AI-assisted development" },
+    { mode: "github-cli", icon: "\u26A1", title: "GitHub CLI", desc: "Create branch & checkout locally with gh issue develop" },
+    { mode: "github-cloud", icon: "\u2601\uFE0F", title: "GitHub Cloud", desc: "Assign to @copilot for autonomous development" }
+  ];
+  var CardDetail = ({ issue, onClose, onAssign, onOpenExternal, onExecute }) => {
     const isCopilotAssigned2 = issue.assignees.some((a) => a.login.toLowerCase() === "copilot");
+    const [launchingMode, setLaunchingMode] = (0, import_react6.useState)(null);
+    const handleExecute = (mode) => {
+      setLaunchingMode(mode);
+      onExecute(issue.number, issue.title, issue.body, mode);
+      setTimeout(() => setLaunchingMode(null), 1500);
+    };
     const handleKeyDown = (e) => {
       if (e.key === "Escape") {
         onClose();
@@ -8157,18 +8195,29 @@
           className: "card-label",
           style: {
             backgroundColor: `#${l.color}`,
-            color: contrastColor2(l.color)
+            color: getReadableLabelTextColor(l.color)
           }
         },
         l.name
-      )))), /* @__PURE__ */ import_react6.default.createElement("div", { className: "card-detail-assignees" }, /* @__PURE__ */ import_react6.default.createElement("span", { className: "meta-label" }, "Assignees"), /* @__PURE__ */ import_react6.default.createElement("div", { className: "card-detail-assignee-list" }, issue.assignees.length === 0 && /* @__PURE__ */ import_react6.default.createElement("span", { className: "no-assignees" }, "None"), issue.assignees.map((a) => /* @__PURE__ */ import_react6.default.createElement("span", { key: a.login, className: "assignee-tag" }, a.login.toLowerCase() === "copilot" ? "\u{1F916} " : "", "@", a.login)))), issue.milestone && /* @__PURE__ */ import_react6.default.createElement("div", { className: "card-detail-milestone" }, /* @__PURE__ */ import_react6.default.createElement("span", { className: "meta-label" }, "Milestone"), /* @__PURE__ */ import_react6.default.createElement("span", { className: "milestone-tag" }, issue.milestone))), /* @__PURE__ */ import_react6.default.createElement("div", { className: "card-detail-actions" }, !isCopilotAssigned2 && /* @__PURE__ */ import_react6.default.createElement(
+      )))), /* @__PURE__ */ import_react6.default.createElement("div", { className: "card-detail-assignees" }, /* @__PURE__ */ import_react6.default.createElement("span", { className: "meta-label" }, "Assignees"), /* @__PURE__ */ import_react6.default.createElement("div", { className: "card-detail-assignee-list" }, issue.assignees.length === 0 && /* @__PURE__ */ import_react6.default.createElement("span", { className: "no-assignees" }, "None"), issue.assignees.map((a) => /* @__PURE__ */ import_react6.default.createElement("span", { key: a.login, className: "assignee-tag" }, a.login.toLowerCase() === "copilot" ? "\u{1F916} " : "", "@", a.login)))), issue.milestone && /* @__PURE__ */ import_react6.default.createElement("div", { className: "card-detail-milestone" }, /* @__PURE__ */ import_react6.default.createElement("span", { className: "meta-label" }, "Milestone"), /* @__PURE__ */ import_react6.default.createElement("span", { className: "milestone-tag" }, issue.milestone))), /* @__PURE__ */ import_react6.default.createElement("div", { className: "card-detail-actions card-detail-assign-row" }, /* @__PURE__ */ import_react6.default.createElement(
         "button",
         {
           className: "assign-copilot-btn",
-          onClick: () => onAssign(issue.number, "copilot")
+          onClick: () => onAssign(issue.number, "copilot"),
+          disabled: isCopilotAssigned2
         },
-        "\u{1F916} Assign to @copilot"
-      ), /* @__PURE__ */ import_react6.default.createElement(
+        isCopilotAssigned2 ? "\u{1F916} Assigned to @copilot" : "\u{1F916} Assign to @copilot"
+      )), /* @__PURE__ */ import_react6.default.createElement("div", { className: "execute-section" }, /* @__PURE__ */ import_react6.default.createElement("div", { className: "execute-section-header" }, /* @__PURE__ */ import_react6.default.createElement("span", null, "Work on this Issue")), EXECUTION_MODES.map(({ mode, icon, title, desc }) => /* @__PURE__ */ import_react6.default.createElement(
+        "button",
+        {
+          key: mode,
+          className: "execute-btn",
+          onClick: () => handleExecute(mode),
+          disabled: launchingMode !== null
+        },
+        /* @__PURE__ */ import_react6.default.createElement("span", { className: "execute-btn-icon" }, icon),
+        /* @__PURE__ */ import_react6.default.createElement("span", { className: "execute-btn-info" }, /* @__PURE__ */ import_react6.default.createElement("span", { className: "execute-btn-title" }, launchingMode === mode ? "Launching\u2026" : title), /* @__PURE__ */ import_react6.default.createElement("span", { className: "execute-btn-desc" }, desc))
+      ))), /* @__PURE__ */ import_react6.default.createElement("div", { className: "card-detail-actions" }, /* @__PURE__ */ import_react6.default.createElement(
         "button",
         {
           className: "open-github-btn",
@@ -8252,9 +8301,12 @@
       setFilters,
       selectIssue,
       openIssueExternal,
+      executeIssue,
       postMessage
     } = useBoard();
     const {
+      isDragging,
+      dragContext,
       dragOverColumn,
       handleDragStart,
       handleDragEnd,
@@ -8263,6 +8315,29 @@
       handleDragLeave,
       handleDrop
     } = useDragDrop(moveIssue);
+    const [dropZoneHover, setDropZoneHover] = (0, import_react8.useState)(null);
+    const findDraggedIssue = (0, import_react8.useCallback)(() => {
+      if (!dragContext)
+        return null;
+      for (const col of columns) {
+        const found = col.issues.find((i) => i.number === dragContext.issueNumber);
+        if (found)
+          return found;
+      }
+      return null;
+    }, [dragContext, columns]);
+    const handleDropZoneDragOver = (0, import_react8.useCallback)((e) => {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "copy";
+    }, []);
+    const handleDropZoneDrop = (0, import_react8.useCallback)((e, target) => {
+      e.preventDefault();
+      setDropZoneHover(null);
+      const issue = findDraggedIssue();
+      if (issue) {
+        executeIssue(issue.number, issue.title, issue.body, target);
+      }
+    }, [findDraggedIssue, executeIssue]);
     const handleOpenIssue = (issue) => {
       selectIssue(issue);
     };
@@ -8290,7 +8365,7 @@
         title: "Refresh board"
       },
       "\u21BB"
-    )), totalIssues === 0 ? /* @__PURE__ */ import_react8.default.createElement("div", { className: "board-empty" }, /* @__PURE__ */ import_react8.default.createElement("p", null, "No issues found"), /* @__PURE__ */ import_react8.default.createElement("p", { className: "board-empty-hint" }, "Issues will appear here once they are labeled and assigned to columns.")) : /* @__PURE__ */ import_react8.default.createElement("div", { className: "board-columns" }, columns.map((col) => /* @__PURE__ */ import_react8.default.createElement(
+    )), totalIssues === 0 ? /* @__PURE__ */ import_react8.default.createElement("div", { className: "board-empty" }, /* @__PURE__ */ import_react8.default.createElement("p", null, "No issues found"), /* @__PURE__ */ import_react8.default.createElement("p", { className: "board-empty-hint" }, "Issues will appear here once they are labeled and assigned to columns.", /* @__PURE__ */ import_react8.default.createElement("br", null), "Required labels: ", /* @__PURE__ */ import_react8.default.createElement("code", null, "todo"), ", ", /* @__PURE__ */ import_react8.default.createElement("code", null, "in-progress"), ", ", /* @__PURE__ */ import_react8.default.createElement("code", null, "in-review"), ", ", /* @__PURE__ */ import_react8.default.createElement("code", null, "done")), /* @__PURE__ */ import_react8.default.createElement("button", { onClick: refresh, className: "retry-btn" }, "Refresh Board")) : /* @__PURE__ */ import_react8.default.createElement("div", { className: "board-columns" }, columns.map((col) => /* @__PURE__ */ import_react8.default.createElement(
       Column,
       {
         key: col.id,
@@ -8310,9 +8385,32 @@
         issue: selectedIssue,
         onClose: () => selectIssue(null),
         onAssign: assignIssue,
-        onOpenExternal: openIssueExternal
+        onOpenExternal: openIssueExternal,
+        onExecute: executeIssue
       }
-    ));
+    ), isDragging && /* @__PURE__ */ import_react8.default.createElement("div", { className: "drop-zones" }, /* @__PURE__ */ import_react8.default.createElement(
+      "div",
+      {
+        className: `drop-zone drop-zone-chat ${dropZoneHover === "chat" ? "drop-zone-active" : ""}`,
+        onDragOver: handleDropZoneDragOver,
+        onDragEnter: () => setDropZoneHover("chat"),
+        onDragLeave: () => setDropZoneHover(null),
+        onDrop: (e) => handleDropZoneDrop(e, "copilot-chat")
+      },
+      /* @__PURE__ */ import_react8.default.createElement("span", { className: "drop-zone-icon" }, "\u{1F4AC}"),
+      /* @__PURE__ */ import_react8.default.createElement("span", { className: "drop-zone-label" }, "Drop to open in Copilot Chat")
+    ), /* @__PURE__ */ import_react8.default.createElement(
+      "div",
+      {
+        className: `drop-zone drop-zone-cli ${dropZoneHover === "cli" ? "drop-zone-active" : ""}`,
+        onDragOver: handleDropZoneDragOver,
+        onDragEnter: () => setDropZoneHover("cli"),
+        onDragLeave: () => setDropZoneHover(null),
+        onDrop: (e) => handleDropZoneDrop(e, "github-cli")
+      },
+      /* @__PURE__ */ import_react8.default.createElement("span", { className: "drop-zone-icon" }, "\u26A1"),
+      /* @__PURE__ */ import_react8.default.createElement("span", { className: "drop-zone-label" }, "Drop to open in Terminal (gh CLI)")
+    )));
   };
 
   // src/webview/App.tsx

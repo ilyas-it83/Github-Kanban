@@ -1,23 +1,32 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { GitHubIssue } from '../../shared/types';
+import { getReadableLabelTextColor } from '../utils/color';
+
+type ExecutionMode = 'copilot-chat' | 'github-cli' | 'github-cloud';
 
 interface CardDetailProps {
   issue: GitHubIssue;
   onClose: () => void;
   onAssign: (issueNumber: number, assignee: string) => void;
   onOpenExternal: (issueNumber: number) => void;
+  onExecute: (issueNumber: number, title: string, body: string, mode: ExecutionMode) => void;
 }
 
-function contrastColor(hex: string): string {
-  const r = parseInt(hex.substring(0, 2), 16);
-  const g = parseInt(hex.substring(2, 4), 16);
-  const b = parseInt(hex.substring(4, 6), 16);
-  const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-  return luminance > 0.5 ? '#000000' : '#ffffff';
-}
+const EXECUTION_MODES: { mode: ExecutionMode; icon: string; title: string; desc: string }[] = [
+  { mode: 'copilot-chat', icon: '💬', title: 'Copilot Chat', desc: 'Open in Copilot Chat for AI-assisted development' },
+  { mode: 'github-cli', icon: '⚡', title: 'GitHub CLI', desc: 'Create branch & checkout locally with gh issue develop' },
+  { mode: 'github-cloud', icon: '☁️', title: 'GitHub Cloud', desc: 'Assign to @copilot for autonomous development' },
+];
 
-export const CardDetail: React.FC<CardDetailProps> = ({ issue, onClose, onAssign, onOpenExternal }) => {
+export const CardDetail: React.FC<CardDetailProps> = ({ issue, onClose, onAssign, onOpenExternal, onExecute }) => {
   const isCopilotAssigned = issue.assignees.some((a) => a.login.toLowerCase() === 'copilot');
+  const [launchingMode, setLaunchingMode] = useState<ExecutionMode | null>(null);
+
+  const handleExecute = (mode: ExecutionMode) => {
+    setLaunchingMode(mode);
+    onExecute(issue.number, issue.title, issue.body, mode);
+    setTimeout(() => setLaunchingMode(null), 1500);
+  };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Escape') {
@@ -69,7 +78,7 @@ export const CardDetail: React.FC<CardDetailProps> = ({ issue, onClose, onAssign
                     className="card-label"
                     style={{
                       backgroundColor: `#${l.color}`,
-                      color: contrastColor(l.color),
+                      color: getReadableLabelTextColor(l.color),
                     }}
                   >
                     {l.name}
@@ -102,15 +111,39 @@ export const CardDetail: React.FC<CardDetailProps> = ({ issue, onClose, onAssign
           )}
         </div>
 
-        <div className="card-detail-actions">
-          {!isCopilotAssigned && (
+        <div className="card-detail-actions card-detail-assign-row">
+          <button
+            className="assign-copilot-btn"
+            onClick={() => onAssign(issue.number, 'copilot')}
+            disabled={isCopilotAssigned}
+          >
+            {isCopilotAssigned ? '🤖 Assigned to @copilot' : '🤖 Assign to @copilot'}
+          </button>
+        </div>
+
+        <div className="execute-section">
+          <div className="execute-section-header">
+            <span>Work on this Issue</span>
+          </div>
+          {EXECUTION_MODES.map(({ mode, icon, title, desc }) => (
             <button
-              className="assign-copilot-btn"
-              onClick={() => onAssign(issue.number, 'copilot')}
+              key={mode}
+              className="execute-btn"
+              onClick={() => handleExecute(mode)}
+              disabled={launchingMode !== null}
             >
-              🤖 Assign to @copilot
+              <span className="execute-btn-icon">{icon}</span>
+              <span className="execute-btn-info">
+                <span className="execute-btn-title">
+                  {launchingMode === mode ? 'Launching…' : title}
+                </span>
+                <span className="execute-btn-desc">{desc}</span>
+              </span>
             </button>
-          )}
+          ))}
+        </div>
+
+        <div className="card-detail-actions">
           <button
             className="open-github-btn"
             onClick={() => onOpenExternal(issue.number)}

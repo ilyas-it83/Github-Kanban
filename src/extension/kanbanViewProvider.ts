@@ -7,10 +7,8 @@ import { StateStore } from './state/store';
 import { createMessageHandler, MessageHandlerFn } from './messages/protocol';
 import { GitHubApiClient } from './github/api';
 
-export class KanbanViewProvider implements vscode.WebviewViewProvider {
-  public static readonly viewType = 'github-kanban.boardView';
-
-  private view?: vscode.WebviewView;
+export class KanbanViewProvider {
+  private panel?: vscode.WebviewPanel;
   private store: StateStore;
   private handleMessage: MessageHandlerFn;
 
@@ -26,31 +24,42 @@ export class KanbanViewProvider implements vscode.WebviewViewProvider {
     return this.store;
   }
 
-  resolveWebviewView(
-    webviewView: vscode.WebviewView,
-    _context: vscode.WebviewViewResolveContext,
-    _token: vscode.CancellationToken
-  ): void {
-    this.view = webviewView;
+  /** Open or reveal the Kanban board in the main editor area */
+  openBoard(): void {
+    if (this.panel) {
+      this.panel.reveal(vscode.ViewColumn.One);
+      return;
+    }
 
-    webviewView.webview.options = {
-      enableScripts: true,
-      localResourceRoots: [this.extensionUri],
-    };
+    this.panel = vscode.window.createWebviewPanel(
+      'github-kanban.board',
+      'GitHub Kanban',
+      vscode.ViewColumn.One,
+      {
+        enableScripts: true,
+        retainContextWhenHidden: true,
+        localResourceRoots: [this.extensionUri],
+      }
+    );
 
-    webviewView.webview.html = this.getHtmlForWebview(webviewView.webview);
+    this.panel.iconPath = vscode.Uri.joinPath(this.extensionUri, 'resources', 'kanban.svg');
+    this.panel.webview.html = this.getHtmlForWebview(this.panel.webview);
 
-    webviewView.webview.onDidReceiveMessage(async (message: WebviewToExtensionMessage) => {
+    this.panel.webview.onDidReceiveMessage(async (message: WebviewToExtensionMessage) => {
       const response = await this.handleMessage(message);
       if (response) {
         this.postMessage(response);
       }
     });
+
+    this.panel.onDidDispose(() => {
+      this.panel = undefined;
+    });
   }
 
   /** Send a message to the webview */
   postMessage(message: ExtensionToWebviewMessage): void {
-    this.view?.webview.postMessage(message);
+    this.panel?.webview.postMessage(message);
   }
 
   /** Trigger a board refresh from the extension side */
@@ -69,6 +78,9 @@ export class KanbanViewProvider implements vscode.WebviewViewProvider {
     const scriptUri = webview.asWebviewUri(
       vscode.Uri.joinPath(this.extensionUri, 'dist', 'webview.js')
     );
+    const styleUri = webview.asWebviewUri(
+      vscode.Uri.joinPath(this.extensionUri, 'dist', 'webview.css')
+    );
 
     const nonce = getNonce();
 
@@ -78,6 +90,7 @@ export class KanbanViewProvider implements vscode.WebviewViewProvider {
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-${nonce}'; style-src ${webview.cspSource} 'unsafe-inline'; img-src ${webview.cspSource} https:;">
+  <link rel="stylesheet" href="${styleUri}">
   <title>GitHub Kanban</title>
 </head>
 <body>

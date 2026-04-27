@@ -15,7 +15,7 @@
     "Other"
   ],
   "activationEvents": [
-    "onView:github-kanban.boardView"
+    "onStartupFinished"
   ],
   "main": "./dist/extension.js",
   "scripts": {
@@ -28,31 +28,14 @@
     "commands": [
       {
         "command": "github-kanban.openBoard",
-        "title": "GitHub Kanban: Open Board"
+        "title": "GitHub Kanban: Open Board",
+        "icon": "$(project)"
       },
       {
         "command": "github-kanban.refresh",
         "title": "GitHub Kanban: Refresh Board"
       }
     ],
-    "viewsContainers": {
-      "activitybar": [
-        {
-          "id": "github-kanban",
-          "title": "GitHub Kanban",
-          "icon": "resources/kanban.svg"
-        }
-      ]
-    },
-    "views": {
-      "github-kanban": [
-        {
-          "type": "webview",
-          "id": "github-kanban.boardView",
-          "name": "Board"
-        }
-      ]
-    },
     "configuration": {
       "title": "GitHub Kanban",
       "properties": {

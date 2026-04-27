@@ -173,6 +173,41 @@
   margin-top: 4px;
 }
 
+.setup-prompt {
+  margin-top: 6px;
+  padding: 10px;
+  border: 1px solid var(--column-border);
+  border-radius: 6px;
+  background: var(--column-bg);
+  max-width: 520px;
+}
+
+.setup-hint {
+  color: var(--description-fg);
+  font-size: 12px;
+  line-height: 1.5;
+  margin-bottom: 10px;
+}
+
+.setup-hint code {
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-size: 11px;
+  background: var(--input-bg);
+  color: var(--input-fg);
+  border: 1px solid var(--input-border);
+  border-radius: 3px;
+  padding: 1px 5px;
+}
+
+.settings-btn {
+  background: var(--button-secondary-bg, var(--button-bg));
+  color: var(--button-secondary-fg, var(--button-fg));
+}
+
+.settings-btn:hover {
+  background: var(--button-secondary-hover, var(--button-hover));
+}
+
 /* Empty state */
 .board-empty {
   display: flex;
@@ -220,4 +255,59 @@
 .filter-clear-btn:hover {
   color: var(--board-fg);
   border-color: var(--focus-border);
+}
+
+/* ─── Drag-to-Target Drop Zones ──────────────────────────── */
+.drop-zones {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  gap: 0;
+  z-index: 90;
+  animation: slideUpZones 0.2s ease;
+}
+
+@keyframes slideUpZones {
+  from { transform: translateY(100%); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+
+.drop-zone {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 16px 12px;
+  border-top: 2px dashed var(--column-border);
+  background: var(--column-bg);
+  color: var(--description-fg);
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+  cursor: copy;
+}
+
+.drop-zone-chat {
+  border-right: 1px solid var(--column-border);
+}
+
+.drop-zone-active {
+  background: var(--drop-highlight, rgba(88, 166, 255, 0.1));
+  border-top-color: var(--focus-border);
+  color: var(--board-fg);
+}
+
+.drop-zone-active .drop-zone-icon {
+  transform: scale(1.3);
+}
+
+.drop-zone-icon {
+  font-size: 22px;
+  transition: transform 0.15s;
+}
+
+.drop-zone-label {
+  font-size: 12px;
+  font-weight: 600;
 }

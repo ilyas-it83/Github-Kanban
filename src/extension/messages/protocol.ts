@@ -88,6 +88,59 @@ export function createMessageHandler(store: StateStore): MessageHandlerFn {
       );
       return undefined;
     },
+
+    async executeIssue(message) {
+      const { issueNumber, issueTitle, issueBody, mode } = message;
+
+      switch (mode) {
+        case 'copilot-chat': {
+          const query = `Work on GitHub issue #${issueNumber}: ${issueTitle}\n\n${issueBody}`;
+          try {
+            await vscode.commands.executeCommand('workbench.action.chat.open', { query });
+          } catch {
+            // Fallback for older VS Code versions
+            await vscode.commands.executeCommand('workbench.panel.chat.view.copilot.focus');
+          }
+          return {
+            type: 'issueExecuted' as const,
+            issueNumber,
+            mode,
+            success: true,
+            message: `Opened issue #${issueNumber} in Copilot Chat`,
+          };
+        }
+
+        case 'github-cli': {
+          const terminal = vscode.window.createTerminal({ name: `GitHub Issue #${issueNumber}` });
+          terminal.sendText(`gh issue develop ${issueNumber} --checkout`);
+          terminal.show();
+          return {
+            type: 'issueExecuted' as const,
+            issueNumber,
+            mode,
+            success: true,
+            message: `Running gh issue develop for #${issueNumber}`,
+          };
+        }
+
+        case 'github-cloud': {
+          await store.client.assignIssue(store.owner, store.repo, issueNumber, ['copilot']);
+          await store.client.createComment(
+            store.owner,
+            store.repo,
+            issueNumber,
+            '🤖 This issue has been assigned to **@copilot** for autonomous cloud-based development via GitHub Kanban Board.'
+          );
+          return {
+            type: 'issueExecuted' as const,
+            issueNumber,
+            mode,
+            success: true,
+            message: `Issue #${issueNumber} assigned to @copilot for autonomous development`,
+          };
+        }
+      }
+    },
   };
 
   return async (message: WebviewToExtensionMessage): Promise<ExtensionToWebviewMessage | void> => {
@@ -99,7 +152,16 @@ export function createMessageHandler(store: StateStore): MessageHandlerFn {
     try {
       return await handler(message);
     } catch (err: unknown) {
-      const errorMessage = err instanceof Error ? err.message : 'An unexpected error occurred';
+      const status = (err as { status?: number }).status;
+      let errorMessage = err instanceof Error ? err.message : 'An unexpected error occurred';
+      if (status === 401) {
+        errorMessage = 'GitHub authentication expired. Please re-authenticate (Cmd+Shift+P → "GitHub: Sign Out" then reopen board).';
+      } else if (status === 404) {
+        errorMessage = `Repository not found. Check your github-kanban.repository setting.`;
+      } else if (status === 403) {
+        errorMessage = 'GitHub API rate limit exceeded. Please wait a moment and refresh.';
+      }
+      console.error(`[GitHub Kanban] Error handling ${message.type}:`, err);
       return { type: 'error', message: errorMessage };
     }
   };

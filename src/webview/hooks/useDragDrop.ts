@@ -22,8 +22,8 @@ export function useDragDrop(
 
   const handleDragStart = useCallback((e: React.DragEvent, issueNumber: number, sourceColumn: string) => {
     setDragContext({ issueNumber, sourceColumn });
-    e.dataTransfer.effectAllowed = 'move';
-    e.dataTransfer.setData('text/plain', String(issueNumber));
+    // Use custom MIME type for internal board drag; text/plain is set by Card for external targets
+    e.dataTransfer.setData('application/x-kanban-issue', String(issueNumber));
 
     // Style the drag ghost
     const target = e.currentTarget as HTMLElement;
