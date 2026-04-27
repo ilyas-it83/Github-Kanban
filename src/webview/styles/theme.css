@@ -1,0 +1,26 @@
+/* VS Code theme integration — all colors derived from VS Code CSS variables */
+:root {
+  --board-bg: var(--vscode-editor-background);
+  --board-fg: var(--vscode-editor-foreground);
+  --card-bg: var(--vscode-editorWidget-background, var(--vscode-editor-background));
+  --card-border: var(--vscode-editorWidget-border, var(--vscode-panel-border));
+  --card-hover: var(--vscode-list-hoverBackground);
+  --column-bg: var(--vscode-sideBar-background, var(--vscode-editor-background));
+  --column-border: var(--vscode-sideBar-border, var(--vscode-panel-border));
+  --input-bg: var(--vscode-input-background);
+  --input-fg: var(--vscode-input-foreground);
+  --input-border: var(--vscode-input-border, transparent);
+  --button-bg: var(--vscode-button-background);
+  --button-fg: var(--vscode-button-foreground);
+  --button-hover: var(--vscode-button-hoverBackground);
+  --button-secondary-bg: var(--vscode-button-secondaryBackground);
+  --button-secondary-fg: var(--vscode-button-secondaryForeground);
+  --button-secondary-hover: var(--vscode-button-secondaryHoverBackground);
+  --focus-border: var(--vscode-focusBorder);
+  --badge-bg: var(--vscode-badge-background);
+  --badge-fg: var(--vscode-badge-foreground);
+  --description-fg: var(--vscode-descriptionForeground);
+  --error-fg: var(--vscode-errorForeground, #f44747);
+  --success-fg: var(--vscode-testing-iconPassed, #73c991);
+  --drop-highlight: var(--vscode-list-dropBackground, rgba(82, 139, 255, 0.15));
+}

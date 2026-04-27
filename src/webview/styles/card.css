@@ -1,0 +1,380 @@
+/* ─── Issue Card ───────────────────────────────────────────── */
+.kanban-card {
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  border-radius: 4px;
+  padding: 8px 10px;
+  cursor: grab;
+  transition: box-shadow 0.15s, border-color 0.15s, opacity 0.15s, transform 0.1s;
+  position: relative;
+}
+
+.kanban-card:hover {
+  background: var(--card-hover);
+  border-color: var(--focus-border);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+}
+
+.kanban-card:focus-visible {
+  outline: 2px solid var(--focus-border);
+  outline-offset: 1px;
+}
+
+.kanban-card:active {
+  cursor: grabbing;
+}
+
+.kanban-card.card-dragging {
+  opacity: 0.4;
+  transform: scale(0.98);
+  border-style: dashed;
+}
+
+.card-header {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin-bottom: 4px;
+}
+
+.card-number {
+  color: var(--description-fg);
+  font-size: 11px;
+  flex-shrink: 0;
+  font-weight: 500;
+}
+
+.card-copilot-badge {
+  font-size: 12px;
+  margin-left: auto;
+}
+
+.card-title {
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.35;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.card-body-preview {
+  font-size: 11px;
+  color: var(--description-fg);
+  line-height: 1.3;
+  margin-top: 4px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.card-labels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  margin-top: 6px;
+}
+
+.card-label {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 10px;
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.card-assignees {
+  display: flex;
+  gap: 4px;
+  margin-top: 6px;
+  align-items: center;
+}
+
+.card-avatar {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 1px solid var(--column-border);
+}
+
+.card-avatar-copilot {
+  font-size: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+}
+
+/* ─── Card Detail Overlay ─────────────────────────────────── */
+.card-detail-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 100;
+  animation: fadeIn 0.15s ease;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.card-detail {
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  border-radius: 8px;
+  padding: 20px;
+  max-width: 560px;
+  width: 90%;
+  max-height: 80vh;
+  overflow-y: auto;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+  animation: slideUp 0.2s ease;
+}
+
+@keyframes slideUp {
+  from { transform: translateY(8px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+
+.card-detail-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.card-detail-header h2 {
+  font-size: 15px;
+  line-height: 1.4;
+  font-weight: 600;
+}
+
+.card-detail-number {
+  color: var(--description-fg);
+  margin-right: 6px;
+}
+
+.close-btn {
+  background: none;
+  border: none;
+  font-size: 20px;
+  color: var(--board-fg);
+  padding: 0 4px;
+  line-height: 1;
+  flex-shrink: 0;
+  opacity: 0.7;
+}
+
+.close-btn:hover {
+  opacity: 1;
+  background: none;
+}
+
+.card-detail-body {
+  margin-bottom: 16px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--column-border);
+}
+
+.card-detail-body-text {
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-wrap: break-word;
+  color: var(--board-fg);
+}
+
+.card-detail-no-body {
+  color: var(--description-fg);
+  font-style: italic;
+  font-size: 12px;
+}
+
+.card-detail-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.meta-label {
+  display: block;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+  color: var(--description-fg);
+  margin-bottom: 4px;
+}
+
+.card-detail-label-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.card-detail-assignee-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+}
+
+.no-assignees {
+  color: var(--description-fg);
+  font-size: 12px;
+  font-style: italic;
+}
+
+.assignee-tag {
+  display: inline-block;
+  padding: 2px 8px;
+  background: var(--badge-bg);
+  color: var(--badge-fg);
+  border-radius: 10px;
+  font-size: 11px;
+}
+
+.milestone-tag {
+  display: inline-block;
+  padding: 2px 8px;
+  background: var(--badge-bg);
+  color: var(--badge-fg);
+  border-radius: 10px;
+  font-size: 11px;
+}
+
+.card-detail-actions {
+  display: flex;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--column-border);
+}
+
+.assign-copilot-btn {
+  background: var(--button-bg);
+  color: var(--button-fg);
+  font-weight: 500;
+  padding: 6px 12px;
+}
+
+.open-github-btn {
+  background: var(--button-secondary-bg, transparent);
+  color: var(--button-secondary-fg, var(--board-fg));
+  border: 1px solid var(--input-border);
+  padding: 6px 12px;
+}
+
+.open-github-btn:hover {
+  background: var(--button-secondary-hover, var(--card-hover));
+}
+
+/* ─── Assign Menu ─────────────────────────────────────────── */
+.assign-menu {
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  border-radius: 6px;
+  padding: 10px;
+  min-width: 200px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+}
+
+.assign-menu-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+  color: var(--description-fg);
+}
+
+.assign-menu-featured {
+  margin-bottom: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--column-border);
+}
+
+.assign-menu-section-label {
+  display: block;
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  color: var(--description-fg);
+  margin-bottom: 4px;
+}
+
+.assign-menu-current {
+  margin-bottom: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--column-border);
+}
+
+.assign-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
+  padding: 6px 8px;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--board-fg);
+}
+
+.assign-option:hover {
+  background: var(--card-hover);
+}
+
+.assign-option.assigned {
+  opacity: 0.7;
+}
+
+.assign-option-copilot {
+  font-weight: 500;
+}
+
+.assign-option-icon {
+  font-size: 14px;
+}
+
+.assign-option-avatar {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+}
+
+.assign-option-name {
+  flex: 1;
+  font-size: 12px;
+}
+
+.assign-option-check {
+  color: var(--success-fg);
+  font-size: 12px;
+}
+
+.assign-menu-custom {
+  display: flex;
+  gap: 4px;
+}
+
+.assign-menu-custom input {
+  flex: 1;
+  min-width: 0;
+}
