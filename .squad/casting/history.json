@@ -1,0 +1,13 @@
+[
+  {
+    "assignment_id": "github-kanban-001",
+    "universe": "The Matrix",
+    "timestamp": "2026-04-27T21:28:00Z",
+    "agents": [
+      { "name": "Morpheus", "role": "Lead" },
+      { "name": "Trinity", "role": "Frontend Dev" },
+      { "name": "Neo", "role": "Backend Dev" },
+      { "name": "Tank", "role": "Tester" }
+    ]
+  }
+]
