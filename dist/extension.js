@@ -1340,15 +1340,15 @@ var require_dist_node9 = __commonJS({
         octokit.log.debug("request", options);
         const start = Date.now();
         const requestOptions = octokit.request.endpoint.parse(options);
-        const path = requestOptions.url.replace(options.baseUrl, "");
+        const path2 = requestOptions.url.replace(options.baseUrl, "");
         return request(options).then((response) => {
           octokit.log.info(
-            `${requestOptions.method} ${path} - ${response.status} in ${Date.now() - start}ms`
+            `${requestOptions.method} ${path2} - ${response.status} in ${Date.now() - start}ms`
           );
           return response;
         }).catch((error) => {
           octokit.log.info(
-            `${requestOptions.method} ${path} - ${error.status} in ${Date.now() - start}ms`
+            `${requestOptions.method} ${path2} - ${error.status} in ${Date.now() - start}ms`
           );
           throw error;
         });
@@ -4044,6 +4044,8 @@ var vscode4 = __toESM(require("vscode"));
 
 // src/extension/state/store.ts
 var vscode2 = __toESM(require("vscode"));
+var fs = __toESM(require("fs"));
+var path = __toESM(require("path"));
 
 // src/extension/github/api.ts
 var import_rest = __toESM(require_dist_node12());
@@ -4336,13 +4338,11 @@ var GitHubApiClient = class {
 
 // src/extension/state/store.ts
 var CACHE_TTL_MS = 6e4;
-var StateStore = class {
+var StateStore = class _StateStore {
   constructor(apiClient) {
     this.issueCache = [];
     this.apiClient = apiClient ?? new GitHubApiClient();
-    const config = vscode2.workspace.getConfiguration("github-kanban");
-    const repoSetting = config.get("repository", "");
-    const [owner, repo] = repoSetting.includes("/") ? repoSetting.split("/") : ["", ""];
+    const { owner, repo } = this.resolveRepo();
     this.state = {
       columns: [],
       filters: {},
@@ -4369,16 +4369,15 @@ var StateStore = class {
   setFilters(filters) {
     this.state.filters = filters;
   }
-  /** Refresh repository config from settings */
+  /** Refresh repository config from settings (or auto-detect from git) */
   refreshConfig() {
-    const config = vscode2.workspace.getConfiguration("github-kanban");
-    const repoSetting = config.get("repository", "");
-    const [owner, repo] = repoSetting.includes("/") ? repoSetting.split("/") : ["", ""];
+    const { owner, repo } = this.resolveRepo();
     this.state.owner = owner;
     this.state.repo = repo;
   }
   /** Get columns, using cache if fresh */
   async getColumns(forceRefresh = false) {
+    this.ensureRepoConfigured();
     const now = Date.now();
     if (!forceRefresh && this.issueCache.length > 0 && now - this.state.lastFetch < CACHE_TTL_MS) {
       return this.state.columns;
@@ -4390,6 +4389,7 @@ var StateStore = class {
   }
   /** Move an issue between columns by changing its GitHub labels */
   async moveIssue(issueNumber, fromColumn, toColumn) {
+    this.ensureRepoConfigured();
     const config = vscode2.workspace.getConfiguration("github-kanban");
     const labelMapping = config.get("labelMapping", {});
     const sourceLabel = Object.entries(labelMapping).find(([_, col]) => col === fromColumn)?.[0];
@@ -4467,6 +4467,66 @@ var StateStore = class {
     this.apiClient.invalidateCache();
   }
   // ─── Private Helpers ─────────────────────────────────────────────
+  ensureRepoConfigured() {
+    if (!this.state.owner || !this.state.repo) {
+      throw new Error(
+        "No repository configured. Set 'github-kanban.repository' in VS Code settings (e.g., 'owner/repo')."
+      );
+    }
+  }
+  /** Resolve owner/repo from settings, falling back to git remote auto-detection */
+  resolveRepo() {
+    const config = vscode2.workspace.getConfiguration("github-kanban");
+    const repoSetting = config.get("repository", "");
+    if (repoSetting.includes("/")) {
+      const [owner, repo] = repoSetting.split("/");
+      if (owner && repo) {
+        return { owner, repo };
+      }
+    }
+    const detected = this.detectRepoFromGit();
+    if (detected) {
+      return detected;
+    }
+    return { owner: "", repo: "" };
+  }
+  /** Try to extract owner/repo from the workspace's git remote URL */
+  detectRepoFromGit() {
+    try {
+      const folders = vscode2.workspace.workspaceFolders;
+      if (!folders || folders.length === 0) {
+        return null;
+      }
+      const workspacePath = folders[0].uri.fsPath;
+      const gitConfigPath = path.join(workspacePath, ".git", "config");
+      if (!fs.existsSync(gitConfigPath)) {
+        return null;
+      }
+      const gitConfig = fs.readFileSync(gitConfigPath, "utf-8");
+      const remoteMatch = gitConfig.match(
+        /\[remote\s+"origin"\][^[]*url\s*=\s*(.+)/m
+      );
+      if (!remoteMatch) {
+        return null;
+      }
+      const url = remoteMatch[1].trim();
+      return _StateStore.parseGitRemoteUrl(url);
+    } catch {
+      return null;
+    }
+  }
+  /** Parse owner/repo from HTTPS or SSH git remote URLs */
+  static parseGitRemoteUrl(url) {
+    const httpsMatch = url.match(/github\.com[/:]([^/]+)\/([^/.]+?)(?:\.git)?$/);
+    if (httpsMatch) {
+      return { owner: httpsMatch[1], repo: httpsMatch[2] };
+    }
+    const sshMatch = url.match(/git@github\.com:([^/]+)\/([^/.]+?)(?:\.git)?$/);
+    if (sshMatch) {
+      return { owner: sshMatch[1], repo: sshMatch[2] };
+    }
+    return null;
+  }
   updateLocalIssueColumn(issueNumber, removeLabel, addLabel) {
     let movedIssue;
     for (const col of this.state.columns) {
@@ -4551,6 +4611,13 @@ function createMessageHandler(store) {
     async openIssue(message) {
       const url = `https://github.com/${store.owner}/${store.repo}/issues/${message.issueNumber}`;
       await vscode3.env.openExternal(vscode3.Uri.parse(url));
+      return void 0;
+    },
+    async openSettings() {
+      await vscode3.commands.executeCommand(
+        "workbench.action.openSettings",
+        "github-kanban.repository"
+      );
       return void 0;
     }
   };

@@ -80,6 +80,14 @@ export function createMessageHandler(store: StateStore): MessageHandlerFn {
       await vscode.env.openExternal(vscode.Uri.parse(url));
       return undefined;
     },
+
+    async openSettings() {
+      await vscode.commands.executeCommand(
+        'workbench.action.openSettings',
+        'github-kanban.repository'
+      );
+      return undefined;
+    },
   };
 
   return async (message: WebviewToExtensionMessage): Promise<ExtensionToWebviewMessage | void> => {

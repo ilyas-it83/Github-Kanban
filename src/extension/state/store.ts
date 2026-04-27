@@ -1,4 +1,6 @@
 import * as vscode from 'vscode';
+import * as fs from 'fs';
+import * as path from 'path';
 import { BoardColumn, GitHubIssue, FilterCriteria } from '../../shared/types';
 import { GitHubApiClient } from '../github/api';
 
@@ -22,11 +24,7 @@ export class StateStore {
 
   constructor(apiClient?: GitHubApiClient) {
     this.apiClient = apiClient ?? new GitHubApiClient();
-    const config = vscode.workspace.getConfiguration('github-kanban');
-    const repoSetting = config.get<string>('repository', '');
-    const [owner, repo] = repoSetting.includes('/')
-      ? repoSetting.split('/')
-      : ['', ''];
+    const { owner, repo } = this.resolveRepo();
 
     this.state = {
       columns: [],
@@ -61,19 +59,17 @@ export class StateStore {
     this.state.filters = filters;
   }
 
-  /** Refresh repository config from settings */
+  /** Refresh repository config from settings (or auto-detect from git) */
   refreshConfig(): void {
-    const config = vscode.workspace.getConfiguration('github-kanban');
-    const repoSetting = config.get<string>('repository', '');
-    const [owner, repo] = repoSetting.includes('/')
-      ? repoSetting.split('/')
-      : ['', ''];
+    const { owner, repo } = this.resolveRepo();
     this.state.owner = owner;
     this.state.repo = repo;
   }
 
   /** Get columns, using cache if fresh */
   async getColumns(forceRefresh: boolean = false): Promise<BoardColumn[]> {
+    this.ensureRepoConfigured();
+
     const now = Date.now();
     if (!forceRefresh && this.issueCache.length > 0 && now - this.state.lastFetch < CACHE_TTL_MS) {
       return this.state.columns;
@@ -87,6 +83,7 @@ export class StateStore {
 
   /** Move an issue between columns by changing its GitHub labels */
   async moveIssue(issueNumber: number, fromColumn: string, toColumn: string): Promise<void> {
+    this.ensureRepoConfigured();
     const config = vscode.workspace.getConfiguration('github-kanban');
     const labelMapping = config.get<Record<string, string>>('labelMapping', {});
 
@@ -181,6 +178,85 @@ export class StateStore {
   }
 
   // ─── Private Helpers ─────────────────────────────────────────────
+
+  private ensureRepoConfigured(): void {
+    if (!this.state.owner || !this.state.repo) {
+      throw new Error(
+        "No repository configured. Set 'github-kanban.repository' in VS Code settings (e.g., 'owner/repo')."
+      );
+    }
+  }
+
+  /** Resolve owner/repo from settings, falling back to git remote auto-detection */
+  private resolveRepo(): { owner: string; repo: string } {
+    const config = vscode.workspace.getConfiguration('github-kanban');
+    const repoSetting = config.get<string>('repository', '');
+
+    if (repoSetting.includes('/')) {
+      const [owner, repo] = repoSetting.split('/');
+      if (owner && repo) {
+        return { owner, repo };
+      }
+    }
+
+    // Auto-detect from git remote
+    const detected = this.detectRepoFromGit();
+    if (detected) {
+      return detected;
+    }
+
+    return { owner: '', repo: '' };
+  }
+
+  /** Try to extract owner/repo from the workspace's git remote URL */
+  private detectRepoFromGit(): { owner: string; repo: string } | null {
+    try {
+      const folders = vscode.workspace.workspaceFolders;
+      if (!folders || folders.length === 0) {
+        return null;
+      }
+
+      const workspacePath = folders[0].uri.fsPath;
+      const gitConfigPath = path.join(workspacePath, '.git', 'config');
+
+      if (!fs.existsSync(gitConfigPath)) {
+        return null;
+      }
+
+      const gitConfig = fs.readFileSync(gitConfigPath, 'utf-8');
+
+      // Match remote "origin" URL in git config
+      const remoteMatch = gitConfig.match(
+        /\[remote\s+"origin"\][^[]*url\s*=\s*(.+)/m
+      );
+      if (!remoteMatch) {
+        return null;
+      }
+
+      const url = remoteMatch[1].trim();
+      return StateStore.parseGitRemoteUrl(url);
+    } catch {
+      return null;
+    }
+  }
+
+  /** Parse owner/repo from HTTPS or SSH git remote URLs */
+  static parseGitRemoteUrl(url: string): { owner: string; repo: string } | null {
+    // HTTPS: https://github.com/owner/repo.git
+    const httpsMatch = url.match(/github\.com[/:]([^/]+)\/([^/.]+?)(?:\.git)?$/);
+    if (httpsMatch) {
+      return { owner: httpsMatch[1], repo: httpsMatch[2] };
+    }
+
+    // SSH: git@github.com:owner/repo.git
+    const sshMatch = url.match(/git@github\.com:([^/]+)\/([^/.]+?)(?:\.git)?$/);
+    if (sshMatch) {
+      return { owner: sshMatch[1], repo: sshMatch[2] };
+    }
+
+    return null;
+  }
+
 
   private updateLocalIssueColumn(issueNumber: number, removeLabel?: string, addLabel?: string): void {
     // Find and move the issue in local state

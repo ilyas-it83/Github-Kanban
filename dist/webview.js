@@ -8251,7 +8251,8 @@
       refresh,
       setFilters,
       selectIssue,
-      openIssueExternal
+      openIssueExternal,
+      postMessage
     } = useBoard();
     const {
       dragOverColumn,
@@ -8269,7 +8270,15 @@
       return /* @__PURE__ */ import_react8.default.createElement("div", { className: "board-loading", role: "status", "aria-live": "polite" }, /* @__PURE__ */ import_react8.default.createElement("div", { className: "loading-spinner" }), /* @__PURE__ */ import_react8.default.createElement("p", null, "Loading board\u2026"));
     }
     if (error) {
-      return /* @__PURE__ */ import_react8.default.createElement("div", { className: "board-error", role: "alert" }, /* @__PURE__ */ import_react8.default.createElement("span", { className: "error-icon" }, "\u26A0\uFE0F"), /* @__PURE__ */ import_react8.default.createElement("p", null, error), /* @__PURE__ */ import_react8.default.createElement("button", { onClick: refresh, className: "retry-btn" }, "Retry"));
+      const isConfigError = error.includes("No repository configured");
+      return /* @__PURE__ */ import_react8.default.createElement("div", { className: "board-error", role: "alert" }, /* @__PURE__ */ import_react8.default.createElement("span", { className: "error-icon" }, isConfigError ? "\u2699\uFE0F" : "\u26A0\uFE0F"), /* @__PURE__ */ import_react8.default.createElement("p", null, error), isConfigError ? /* @__PURE__ */ import_react8.default.createElement("div", { className: "setup-prompt" }, /* @__PURE__ */ import_react8.default.createElement("p", { className: "setup-hint" }, "Set ", /* @__PURE__ */ import_react8.default.createElement("code", null, "github-kanban.repository"), " to ", /* @__PURE__ */ import_react8.default.createElement("code", null, "owner/repo"), " in your VS Code settings, or open a workspace with a GitHub git remote."), /* @__PURE__ */ import_react8.default.createElement(
+        "button",
+        {
+          onClick: () => postMessage({ type: "openSettings" }),
+          className: "settings-btn"
+        },
+        "Open Settings"
+      )) : /* @__PURE__ */ import_react8.default.createElement("button", { onClick: refresh, className: "retry-btn" }, "Retry"));
     }
     const totalIssues = columns.reduce((sum, col) => sum + col.issues.length, 0);
     return /* @__PURE__ */ import_react8.default.createElement("div", { className: "kanban-board" }, /* @__PURE__ */ import_react8.default.createElement("div", { className: "board-toolbar" }, /* @__PURE__ */ import_react8.default.createElement(FilterBar, { filters, onFilterChange: setFilters }), /* @__PURE__ */ import_react8.default.createElement(

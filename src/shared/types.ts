@@ -62,7 +62,8 @@ export type WebviewToExtensionMessage =
   | { type: 'filterIssues'; filters: FilterCriteria }
   | { type: 'refreshBoard' }
   | { type: 'getRepoInfo' }
-  | { type: 'openIssue'; issueNumber: number };
+  | { type: 'openIssue'; issueNumber: number }
+  | { type: 'openSettings' };
 
 // Extension → Webview (responses/events)
 export type ExtensionToWebviewMessage =

@@ -4,6 +4,10 @@
   "description": "A GitHub-powered Kanban board inside VS Code for managing issues with drag-and-drop and Copilot assignment.",
   "version": "0.1.0",
   "publisher": "github-kanban",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ilyas-it83/Github-Kanban"
+  },
   "engines": {
     "vscode": "^1.85.0"
   },
@@ -86,6 +90,7 @@
     "react-dom": "^18.2.0"
   },
   "devDependencies": {
+    "@types/node": "^25.6.0",
     "@types/react": "^18.2.0",
     "@types/react-dom": "^18.2.0",
     "@types/vscode": "^1.85.0",

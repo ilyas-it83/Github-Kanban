@@ -19,6 +19,7 @@ export const Board: React.FC = () => {
     setFilters,
     selectIssue,
     openIssueExternal,
+    postMessage,
   } = useBoard();
 
   const {
@@ -45,11 +46,26 @@ export const Board: React.FC = () => {
   }
 
   if (error) {
+    const isConfigError = error.includes('No repository configured');
     return (
       <div className="board-error" role="alert">
-        <span className="error-icon">⚠️</span>
+        <span className="error-icon">{isConfigError ? '⚙️' : '⚠️'}</span>
         <p>{error}</p>
-        <button onClick={refresh} className="retry-btn">Retry</button>
+        {isConfigError ? (
+          <div className="setup-prompt">
+            <p className="setup-hint">
+              Set <code>github-kanban.repository</code> to <code>owner/repo</code> in your VS Code settings, or open a workspace with a GitHub git remote.
+            </p>
+            <button
+              onClick={() => postMessage({ type: 'openSettings' })}
+              className="settings-btn"
+            >
+              Open Settings
+            </button>
+          </div>
+        ) : (
+          <button onClick={refresh} className="retry-btn">Retry</button>
+        )}
       </div>
     );
   }
